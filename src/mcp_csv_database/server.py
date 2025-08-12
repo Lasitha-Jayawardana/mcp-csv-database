@@ -4,11 +4,11 @@ MCP Server for CSV File Management
 Loads CSV files from a folder into a temporary SQLite database and provides SQL query capabilities.
 """
 
+import json
 import os
 import sqlite3
 import tempfile
 import uuid
-import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -30,75 +30,59 @@ def get_database_schema() -> str:
     and their structure
     """
     function_results_id = str(uuid.uuid4())[:8]
-
-    root = ET.Element("tool_response")
-    ET.SubElement(root, "function_results_id").text = function_results_id
-    ET.SubElement(root, "tool_name").text = "get_database_schema"
-
+    
     if not _db_connection:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = "No database loaded. Use load_csv_folder tool first."
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": "No database loaded. Use load_csv_folder tool first."
+        })
 
     try:
         cursor = _db_connection.cursor()
-
-        # Get all table names
         cursor.execute("SELECT name FROM sqlite_master WHERE type='table'")
         tables = cursor.fetchall()
 
         if not tables:
-            ET.SubElement(root, "status").text = "success"
-            ET.SubElement(root, "message").text = "Database is empty. No tables loaded."
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "success", 
+                "message": "Database is empty. No tables loaded."
+            })
 
-        ET.SubElement(root, "status").text = "success"
-        schema_elem = ET.SubElement(root, "database_schema")
-
+        schema_data = []
         for (table_name,) in tables:
-            table_elem = ET.SubElement(schema_elem, "table")
-            table_elem.set("name", table_name)
-
             # Get table info
             cursor.execute(f"PRAGMA table_info({table_name})")
             columns = cursor.fetchall()
-
-            columns_elem = ET.SubElement(table_elem, "columns")
-            for col in columns:
-                col_name, col_type, not_null, default, pk = (col[1], col[2], col[3], col[4], col[5])
-                col_elem = ET.SubElement(columns_elem, "column")
-                col_elem.set("name", col_name)
-                col_elem.set("type", col_type)
-                col_elem.set("primary_key", "true" if pk else "false")
-                col_elem.set("not_null", "true" if not_null else "false")
-                if default is not None:
-                    col_elem.set("default", str(default))
-
+            
+            table_data = {
+                "name": table_name,
+                "columns": [{
+                    "name": col[1], 
+                    "type": col[2],
+                    "not_null": bool(col[3])
+                } for col in columns]
+            }
+            
             # Get row count
             cursor.execute(f"SELECT COUNT(*) FROM {table_name}")
-            count = cursor.fetchone()[0]
-            ET.SubElement(table_elem, "row_count").text = str(count)
+            table_data["row_count"] = cursor.fetchone()[0]
+            
+            schema_data.append(table_data)
 
-            # Show sample data (first 3 rows)
-            cursor.execute(f"SELECT * FROM {table_name} LIMIT 3")
-            sample_rows = cursor.fetchall()
-            if sample_rows:
-                sample_elem = ET.SubElement(table_elem, "sample_data")
-                column_names = [desc[0] for desc in cursor.description]
-                for i, row in enumerate(sample_rows):
-                    row_elem = ET.SubElement(sample_elem, "row")
-                    row_elem.set("index", str(i + 1))
-                    for col_name, value in zip(column_names, row):
-                        field_elem = ET.SubElement(row_elem, "field")
-                        field_elem.set("name", col_name)
-                        field_elem.text = str(value) if value is not None else "NULL"
-
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "success",
+            "tables": schema_data
+        }, indent=2)
 
     except Exception as e:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = f"Error retrieving schema: {str(e)}"
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": f"Error retrieving schema: {str(e)}"
+        })
 
 
 @mcp.tool()
@@ -106,24 +90,18 @@ def list_loaded_tables() -> str:
     """List all currently loaded tables with their source CSV files"""
     function_results_id = str(uuid.uuid4())[:8]
 
-    root = ET.Element("tool_response")
-    ET.SubElement(root, "function_results_id").text = function_results_id
-    ET.SubElement(root, "tool_name").text = "list_loaded_tables"
-
     if not _loaded_tables:
-        ET.SubElement(root, "status").text = "success"
-        ET.SubElement(root, "message").text = "No tables loaded."
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "success",
+            "message": "No tables loaded."
+        })
 
-    ET.SubElement(root, "status").text = "success"
-    tables_elem = ET.SubElement(root, "loaded_tables")
-
-    for table_name, csv_path in _loaded_tables.items():
-        table_elem = ET.SubElement(tables_elem, "table")
-        table_elem.set("name", table_name)
-        table_elem.set("source_csv", csv_path)
-
-    return ET.tostring(root, encoding="unicode")
+    return json.dumps({
+        "function_results_id": function_results_id,
+        "status": "success",
+        "tables": [{"name": name, "source_csv": path} for name, path in _loaded_tables.items()]
+    }, indent=2)
 
 
 @mcp.tool()
@@ -141,29 +119,31 @@ def load_csv_folder(folder_path: str, table_prefix: str = "") -> str:
     function_results_id = str(uuid.uuid4())[:8]
     global _db_connection, _loaded_tables, _db_path
 
-    root = ET.Element("tool_response")
-    ET.SubElement(root, "function_results_id").text = function_results_id
-    ET.SubElement(root, "tool_name").text = "load_csv_folder"
-
     try:
         # Validate folder path
         folder = Path(folder_path)
         if not folder.exists():
-            ET.SubElement(root, "status").text = "error"
-            ET.SubElement(root, "message").text = f"Folder '{folder_path}' does not exist."
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "error",
+                "message": f"Folder '{folder_path}' does not exist."
+            })
 
         if not folder.is_dir():
-            ET.SubElement(root, "status").text = "error"
-            ET.SubElement(root, "message").text = f"'{folder_path}' is not a directory."
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "error",
+                "message": f"'{folder_path}' is not a directory."
+            })
 
         # Find CSV files
         csv_files = list(folder.glob("*.csv"))
         if not csv_files:
-            ET.SubElement(root, "status").text = "error"
-            ET.SubElement(root, "message").text = f"No CSV files found in '{folder_path}'."
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "error",
+                "message": f"No CSV files found in '{folder_path}'."
+            })
 
         # Create temporary database
         if _db_connection:
@@ -177,16 +157,10 @@ def load_csv_folder(folder_path: str, table_prefix: str = "") -> str:
         _db_connection = sqlite3.connect(_db_path)
         _loaded_tables = {}
 
-        ET.SubElement(root, "status").text = "success"
-        ET.SubElement(root, "database_path").text = _db_path
-
-        results_elem = ET.SubElement(root, "load_results")
+        files_loaded = []
         successful_loads = 0
 
         for csv_file in csv_files:
-            result_elem = ET.SubElement(results_elem, "file_result")
-            result_elem.set("filename", csv_file.name)
-
             try:
                 # Generate table name
                 table_name = table_prefix + csv_file.stem.replace("-", "_").replace(" ", "_")
@@ -197,48 +171,49 @@ def load_csv_folder(folder_path: str, table_prefix: str = "") -> str:
                 for sep in separators:
                     try:
                         df = pd.read_csv(csv_file, sep=sep, encoding="utf-8")
-                        # Check if we got meaningful columns
-                        # (more than 1 column usually indicates
-                        # correct separator)
                         if len(df.columns) > 1:
                             break
                     except Exception:
                         continue
 
                 if df is None:
-                    # Fallback to default pandas behavior
                     df = pd.read_csv(csv_file)
 
                 # Load DataFrame into SQLite
-                df.to_sql(
-                    table_name,
-                    _db_connection,
-                    index=False,
-                    if_exists="replace",
-                )
-
+                df.to_sql(table_name, _db_connection, index=False, if_exists="replace")
                 _loaded_tables[table_name] = str(csv_file)
-
-                result_elem.set("status", "success")
-                result_elem.set("table_name", table_name)
-                result_elem.set("rows", str(len(df)))
-                result_elem.set("columns", str(len(df.columns)))
+                
+                files_loaded.append({
+                    "filename": csv_file.name,
+                    "table_name": table_name,
+                    "rows": len(df),
+                    "columns": len(df.columns),
+                    "status": "success"
+                })
                 successful_loads += 1
 
             except Exception as e:
-                result_elem.set("status", "error")
-                result_elem.set("error_message", str(e))
+                files_loaded.append({
+                    "filename": csv_file.name,
+                    "status": "error",
+                    "message": str(e)
+                })
 
-        summary_elem = ET.SubElement(root, "summary")
-        summary_elem.set("successful_loads", str(successful_loads))
-        summary_elem.set("total_files", str(len(csv_files)))
-
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "success",
+            "database_path": _db_path,
+            "successful_loads": successful_loads,
+            "total_files": len(csv_files),
+            "files": files_loaded
+        }, indent=2)
 
     except Exception as e:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = f"Error loading CSV folder: {str(e)}"
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": str(e)
+        })
 
 
 @mcp.tool()
@@ -251,92 +226,72 @@ def execute_sql_query(query: str, limit: int = 100) -> str:
         limit: Maximum number of rows to return for SELECT queries (default: 100)
 
     Returns:
-        Query results formatted as XML or execution status
+        Query results formatted as JSON
     """
     function_results_id = str(uuid.uuid4())[:8]
 
-    root = ET.Element("tool_response")
-    ET.SubElement(root, "function_results_id").text = function_results_id
-    ET.SubElement(root, "tool_name").text = "execute_sql_query"
-    ET.SubElement(root, "query").text = query
-
     if not _db_connection:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = "No database loaded. Use load_csv_folder tool first."
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": "No database loaded. Use load_csv_folder tool first."
+        })
 
     try:
         cursor = _db_connection.cursor()
         query_upper = query.strip().upper()
-
-        # Execute the query
         cursor.execute(query)
 
-        # Handle different types of queries
         if query_upper.startswith("SELECT"):
-            # For SELECT queries, return data
-            column_names = (
-                [description[0] for description in cursor.description] if cursor.description else []
-            )
+            column_names = [desc[0] for desc in cursor.description] if cursor.description else []
             rows = cursor.fetchall()
 
             if not rows:
-                ET.SubElement(root, "status").text = "success"
-                ET.SubElement(root, "query_type").text = "SELECT"
-                ET.SubElement(root, "message").text = (
-                    "Query executed successfully. No results returned."
-                )
-                return ET.tostring(root, encoding="unicode")
+                return json.dumps({
+                    "function_results_id": function_results_id,
+                    "status": "success",
+                    "message": "Query executed successfully. No results returned."
+                })
 
-            # Apply limit for SELECT queries if not already present
+            # Apply limit if needed
+            limited = False
             if "LIMIT" not in query_upper and len(rows) > limit:
                 rows = rows[:limit]
                 limited = True
-            else:
-                limited = False
 
-            ET.SubElement(root, "status").text = "success"
-            ET.SubElement(root, "query_type").text = "SELECT"
-            ET.SubElement(root, "row_count").text = str(len(rows))
-            ET.SubElement(root, "limited").text = str(limited).lower()
+            # Convert to readable format
+            data = [dict(zip(column_names, row)) for row in rows]
 
-            # Add columns
-            columns_elem = ET.SubElement(root, "columns")
-            for col_name in column_names:
-                col_elem = ET.SubElement(columns_elem, "column")
-                col_elem.text = col_name
-
-            # Add data
-            data_elem = ET.SubElement(root, "data")
-            for i, row in enumerate(rows):
-                row_elem = ET.SubElement(data_elem, "row")
-                row_elem.set("index", str(i + 1))
-                for col_name, value in zip(column_names, row):
-                    field_elem = ET.SubElement(row_elem, "field")
-                    field_elem.set("name", col_name)
-                    field_elem.text = str(value) if value is not None else "NULL"
-
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "success",
+                "columns": column_names,
+                "row_count": len(data),
+                "limited": limited,
+                "data": data
+            }, indent=2, default=str)
 
         else:
-            # For non-SELECT queries (INSERT, UPDATE, DELETE, CREATE, etc.)
-            _db_connection.commit()  # Commit changes
+            # Non-SELECT queries
+            _db_connection.commit()
             rows_affected = cursor.rowcount
-
-            # Determine query type
             query_type = query_upper.split()[0] if query_upper.split() else "UNKNOWN"
 
-            ET.SubElement(root, "status").text = "success"
-            ET.SubElement(root, "query_type").text = query_type
-            ET.SubElement(root, "rows_affected").text = str(rows_affected)
-            ET.SubElement(root, "message").text = f"{query_type} query executed successfully"
-
-            return ET.tostring(root, encoding="unicode")
+            return json.dumps({
+                "function_results_id": function_results_id,
+                "status": "success",
+                "query_type": query_type,
+                "rows_affected": rows_affected,
+                "message": f"{query_type} executed successfully"
+            })
 
     except Exception as e:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = f"Error executing query: {str(e)}"
-        return ET.tostring(root, encoding="unicode")
+        # Return the actual error message for LLM to understand
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": str(e)  # Raw SQLite error message
+        })
 
 
 @mcp.tool()
@@ -591,10 +546,6 @@ def clear_database() -> str:
     function_results_id = str(uuid.uuid4())[:8]
     global _db_connection, _loaded_tables, _db_path
 
-    root = ET.Element("tool_response")
-    ET.SubElement(root, "function_results_id").text = function_results_id
-    ET.SubElement(root, "tool_name").text = "clear_database"
-
     try:
         table_count = len(_loaded_tables)
 
@@ -608,15 +559,19 @@ def clear_database() -> str:
 
         _loaded_tables = {}
 
-        ET.SubElement(root, "status").text = "success"
-        ET.SubElement(root, "tables_removed").text = str(table_count)
-        ET.SubElement(root, "message").text = f"Database cleared. Removed {table_count} tables."
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "success",
+            "tables_removed": table_count,
+            "message": f"Database cleared. Removed {table_count} tables."
+        })
 
     except Exception as e:
-        ET.SubElement(root, "status").text = "error"
-        ET.SubElement(root, "message").text = f"Error clearing database: {str(e)}"
-        return ET.tostring(root, encoding="unicode")
+        return json.dumps({
+            "function_results_id": function_results_id,
+            "status": "error",
+            "message": str(e)
+        })
 
 
 @mcp.tool()
