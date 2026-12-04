@@ -1,5 +1,7 @@
 # MCP CSV Database Server
 
+[![Csv Database MCP on mcprush](https://mcprush.com/badge/csv-database-mcp/score.svg)](https://mcprush.com/to/csv-database-mcp?ref=badge)
+
 A Model Context Protocol (MCP) server that provides comprehensive tools for loading CSV files into a temporary SQLite database and performing advanced data analysis with AI assistance.
 
 ## Features
