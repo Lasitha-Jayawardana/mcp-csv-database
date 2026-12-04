@@ -7,6 +7,7 @@ Every tool returns a JSON object with at least ``function_results_id`` and ``sta
 (``"success"`` or ``"error"``); errors also carry a ``message``.
 """
 
+import importlib
 import json
 import os
 import sqlite3
@@ -17,10 +18,17 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pandas as pd
-from mcp.server.fastmcp import FastMCP
+
+# MCP SDK 2.x renamed FastMCP to MCPServer; support both major versions.
+try:
+    _server_cls: Any = importlib.import_module("mcp.server.mcpserver").MCPServer
+    MCP_SDK_V2 = True
+except ImportError:
+    _server_cls = importlib.import_module("mcp.server.fastmcp").FastMCP
+    MCP_SDK_V2 = False
 
 # Initialize the MCP server
-mcp = FastMCP("CSV Database Server")
+mcp: Any = _server_cls("CSV Database Server")
 
 # Global variables to store database connection and loaded tables
 _db_connection: Optional[sqlite3.Connection] = None
@@ -900,10 +908,13 @@ Available analysis tools once started:
     if args.transport == "stdio":
         mcp.run()
     else:
-        mcp.settings.host = args.host
-        mcp.settings.port = args.port
         _log(f"🌐 Listening on http://{args.host}:{args.port} ({args.transport})")
-        mcp.run(transport=args.transport)
+        if MCP_SDK_V2:
+            mcp.run(transport=args.transport, host=args.host, port=args.port)
+        else:
+            mcp.settings.host = args.host
+            mcp.settings.port = args.port
+            mcp.run(transport=args.transport)
 
 
 if __name__ == "__main__":

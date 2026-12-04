@@ -244,7 +244,7 @@ mcp-csv-database --transport streamable-http --port 8080
 - Python 3.10+ (required for MCP framework compatibility)
 - pandas >= 1.3.0
 - sqlite3 (built-in)
-- mcp >= 1.2, < 2 (the MCP Python SDK 2.x renamed `FastMCP`; support is planned)
+- mcp >= 1.2 (MCP Python SDK 1.x and 2.x are both supported)
 
 ## CLI Reference
 
