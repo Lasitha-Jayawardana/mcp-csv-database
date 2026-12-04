@@ -21,6 +21,18 @@ A Model Context Protocol (MCP) server that provides comprehensive tools for load
 pip install mcp-csv-database
 ```
 
+Or run it without installing, using [uv](https://docs.astral.sh/uv/):
+
+```bash
+uvx mcp-csv-database /path/to/csv/files
+```
+
+Add it to Claude Code:
+
+```bash
+claude mcp add csv-database -- uvx mcp-csv-database /path/to/csv/files
+```
+
 ### From source
 
 ```bash
@@ -113,7 +125,25 @@ Alternative configuration with explicit options:
 
 ### Performance & Export
 - `create_index(table_name, column_name, index_name="")` - Create indexes for query optimization
-- `export_table_to_csv(table_name, output_path, include_header=True)` - Export tables with custom formatting
+- `export_table_to_csv(table_name, output_path, include_header=True, separator=";")` - Export a table to CSV
+
+### Response format
+
+Every tool returns a JSON object. All responses include `function_results_id` and
+`status` (`"success"` or `"error"`); errors also include a `message`, and "not found"
+errors list the available tables or columns.
+
+```json
+{
+  "function_results_id": "3f9c1a2b",
+  "status": "success",
+  "query_type": "SELECT",
+  "columns": ["product", "total"],
+  "row_count": 2,
+  "limited": false,
+  "data": [{"product": "Widget A", "total": 18}, {"product": "Widget B", "total": 5}]
+}
+```
 
 ## Examples
 
@@ -214,7 +244,7 @@ mcp-csv-database --transport streamable-http --port 8080
 - Python 3.10+ (required for MCP framework compatibility)
 - pandas >= 1.3.0
 - sqlite3 (built-in)
-- mcp >= 1.0.0
+- mcp >= 1.2, < 2 (the MCP Python SDK 2.x renamed `FastMCP`; support is planned)
 
 ## CLI Reference
 
@@ -228,7 +258,8 @@ mcp-csv-database [folder_path] [OPTIONS]
 #   --csv-folder PATH        Alternative way to specify CSV folder path
 #   --table-prefix PREFIX    Optional prefix for table names (e.g., 'sales_')
 #   --transport TYPE         Transport type: stdio (default), sse, streamable-http
-#   --port PORT             Port for HTTP transport (default: 3000)
+#   --host HOST              Host for HTTP transports (default: 127.0.0.1)
+#   --port PORT              Port for HTTP transports (default: 3000)
 #   -h, --help              Show help message and exit
 
 # Examples:
@@ -251,30 +282,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## Changelog
 
-### v0.1.3 (Latest)
-- Enhanced CLI interface with positional argument support for CSV folder paths
-- Improved command-line help with comprehensive examples and tool descriptions
-- Fixed mypy type checking and added pandas-stubs for better development experience
-- Resolved GitHub Actions CI/CD pipeline configuration issues
-- Updated Python requirement to 3.10+ for MCP framework compatibility
-
-### v0.1.2
-- Added comprehensive data analysis tools: `get_data_summary()`, `get_column_stats()`, `analyze_missing_data()`, `find_duplicates()`
-- Enhanced statistical analysis capabilities with numeric data detection
-- Improved data quality assessment and missing data visualization
-- Added advanced duplicate detection with configurable column sets
-- Enhanced table information display with better formatting
-
-### v0.1.1
-- Improved CSV separator auto-detection (semicolon, comma, tab)
-- Enhanced error handling and user feedback
-- Better table naming with special character handling
-- Added comprehensive test coverage
-- Improved documentation and examples
-
-### v0.1.0
-- Initial release
-- Basic CSV loading and SQL querying
-- Schema inspection tools
-- Data export capabilities
-- Multiple transport support
+See [CHANGELOG.md](CHANGELOG.md) for the full release history.
