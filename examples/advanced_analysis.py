@@ -181,8 +181,7 @@ def demonstrate_advanced_analysis():
         print("-" * 40)
 
         print("\n--- CUSTOMER SEGMENTATION BY INCOME ---")
-        segmentation = execute_sql_query(
-            """
+        segmentation = execute_sql_query("""
             SELECT
                 CASE
                     WHEN income < 30000 THEN 'Low Income'
@@ -198,13 +197,11 @@ def demonstrate_advanced_analysis():
             WHERE income IS NOT NULL
             GROUP BY income_segment
             ORDER BY avg_income DESC
-        """
-        )
+        """)
         print(segmentation)
 
         print("\n--- SALES PERFORMANCE BY PRODUCT ---")
-        sales_analysis = execute_sql_query(
-            """
+        sales_analysis = execute_sql_query("""
             SELECT
                 s.product,
                 s.category,
@@ -216,13 +213,11 @@ def demonstrate_advanced_analysis():
             FROM sales s
             GROUP BY s.product, s.category
             ORDER BY total_revenue DESC
-        """
-        )
+        """)
         print(sales_analysis)
 
         print("\n--- CUSTOMER LIFETIME VALUE ---")
-        clv_analysis = execute_sql_query(
-            """
+        clv_analysis = execute_sql_query("""
             SELECT
                 c.customer_id,
                 c.name,
@@ -238,8 +233,7 @@ def demonstrate_advanced_analysis():
             GROUP BY c.customer_id, c.name, c.city
             ORDER BY lifetime_value DESC
             LIMIT 10
-        """
-        )
+        """)
         print(clv_analysis)
 
         # 7. Performance Optimization
@@ -254,22 +248,19 @@ def demonstrate_advanced_analysis():
         print(index2)
 
         print("\n--- QUERY EXECUTION PLAN ---")
-        plan = get_query_plan(
-            """
+        plan = get_query_plan("""
             SELECT s.product, COUNT(*)
             FROM sales s
             WHERE s.customer_id = 1
             GROUP BY s.product
-        """
-        )
+        """)
         print(plan)
 
         # 8. Data Quality Insights
         print("\n8️⃣ DATA QUALITY INSIGHTS & RECOMMENDATIONS")
         print("-" * 40)
 
-        data_quality_report = execute_sql_query(
-            """
+        data_quality_report = execute_sql_query("""
             SELECT
                 'Customers' as table_name,
                 COUNT(*) as total_rows,
@@ -295,8 +286,7 @@ def demonstrate_advanced_analysis():
                 ROUND(AVG(quantity), 1) as avg_quantity,
                 ROUND(AVG(unit_price), 2) as avg_unit_price
             FROM sales
-        """
-        )
+        """)
         print(data_quality_report)
 
         print("\n✨ ANALYSIS COMPLETE!")

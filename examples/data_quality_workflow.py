@@ -212,22 +212,19 @@ def run_data_quality_workflow():
         print("-" * 30)
 
         # Email format validation
-        email_issues = execute_sql_query(
-            """
+        email_issues = execute_sql_query("""
             SELECT
                 COUNT(*) as total_records,
                 COUNT(CASE WHEN email IS NULL OR email = '' THEN 1 END) as missing_emails,
                 COUNT(CASE WHEN email NOT LIKE '%@%.%' AND email IS NOT NULL AND email != '' THEN 1 END) as invalid_email_format,
                 COUNT(CASE WHEN email LIKE '%@%.%' THEN 1 END) as valid_emails
             FROM customer_data
-        """
-        )
+        """)
         print("EMAIL VALIDATION:")
         print(email_issues)
 
         # Age validation
-        age_issues = execute_sql_query(
-            """
+        age_issues = execute_sql_query("""
             SELECT
                 COUNT(*) as total_records,
                 COUNT(CASE WHEN age IS NULL THEN 1 END) as missing_age,
@@ -235,14 +232,12 @@ def run_data_quality_workflow():
                 COUNT(CASE WHEN age > 120 THEN 1 END) as unrealistic_age,
                 COUNT(CASE WHEN age BETWEEN 0 AND 120 THEN 1 END) as valid_age
             FROM customer_data
-        """
-        )
+        """)
         print("\nAGE VALIDATION:")
         print(age_issues)
 
         # Income validation
-        income_issues = execute_sql_query(
-            """
+        income_issues = execute_sql_query("""
             SELECT
                 COUNT(*) as total_records,
                 COUNT(CASE WHEN income IS NULL THEN 1 END) as missing_income,
@@ -251,8 +246,7 @@ def run_data_quality_workflow():
                 COUNT(CASE WHEN income BETWEEN 0 AND 1000000 THEN 1 END) as reasonable_income,
                 ROUND(AVG(CASE WHEN income BETWEEN 0 AND 1000000 THEN income END), 2) as avg_reasonable_income
             FROM customer_data
-        """
-        )
+        """)
         print("\nINCOME VALIDATION:")
         print(income_issues)
 
@@ -260,16 +254,14 @@ def run_data_quality_workflow():
         print("\n🔗 STEP 7: REFERENTIAL INTEGRITY CHECK")
         print("-" * 30)
 
-        orphaned_orders = execute_sql_query(
-            """
+        orphaned_orders = execute_sql_query("""
             SELECT
                 COUNT(*) as total_orders,
                 COUNT(CASE WHEN c.id IS NULL THEN 1 END) as orphaned_orders,
                 COUNT(CASE WHEN c.id IS NOT NULL THEN 1 END) as valid_orders
             FROM orders o
             LEFT JOIN customer_data c ON o.customer_id = c.id
-        """
-        )
+        """)
         print("REFERENTIAL INTEGRITY (Orders -> Customers):")
         print(orphaned_orders)
 
@@ -277,8 +269,7 @@ def run_data_quality_workflow():
         print("\n🎯 STEP 8: DATA QUALITY SCORE & RECOMMENDATIONS")
         print("-" * 30)
 
-        quality_metrics = execute_sql_query(
-            """
+        quality_metrics = execute_sql_query("""
             SELECT
                 'Overall Data Quality' as metric,
                 COUNT(*) as total_records,
@@ -293,8 +284,7 @@ def run_data_quality_workflow():
                     THEN 1 END) * 100.0 / COUNT(*)), 2
                 ) as quality_score_percentage
             FROM customer_data
-        """
-        )
+        """)
         print("DATA QUALITY METRICS:")
         print(quality_metrics)
 

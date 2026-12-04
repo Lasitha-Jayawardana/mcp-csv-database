@@ -100,8 +100,7 @@ def main():
 
         # Aggregation query
         print("\n--- Sales by category ---")
-        result = execute_sql_query(
-            """
+        result = execute_sql_query("""
             SELECT
                 category,
                 COUNT(*) as num_sales,
@@ -111,14 +110,12 @@ def main():
             FROM sales
             GROUP BY category
             ORDER BY total_revenue DESC
-        """
-        )
+        """)
         print(result)
 
         # Join query
         print("\n--- Sales with customer names ---")
-        result = execute_sql_query(
-            """
+        result = execute_sql_query("""
             SELECT
                 s.date,
                 s.product,
@@ -129,8 +126,7 @@ def main():
             FROM sales s
             JOIN customers c ON s.customer_id = c.customer_id
             ORDER BY s.date
-        """
-        )
+        """)
         print(result)
 
         # 6. Create an index for better performance
@@ -146,8 +142,7 @@ def main():
 
         # 8. Advanced analysis
         print("\n8. Advanced analysis...")
-        result = execute_sql_query(
-            """
+        result = execute_sql_query("""
             SELECT
                 c.city,
                 COUNT(DISTINCT s.product) as unique_products,
@@ -156,8 +151,7 @@ def main():
             JOIN sales s ON c.customer_id = s.customer_id
             GROUP BY c.city
             ORDER BY total_spent DESC
-        """
-        )
+        """)
         print(result)
 
     finally:
